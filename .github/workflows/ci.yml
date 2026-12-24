@@ -2,6 +2,8 @@ name: CI
 
 # The other AstroEph repositories are checked out beside this one. The secret
 # ASTROEPH_READ is only needed while one of them is private.
+# GitHub often has no free Mac with an Apple chip: release files for these are
+# compiled on an Intel Mac, and apple-chip.yml tests on a real one.
 on:
   push:
   pull_request:
@@ -17,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","ubuntu-24.04-arm","windows-latest","macos-latest","macos-15-intel"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","ubuntu-24.04-arm","windows-latest","macos-15-intel"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -42,6 +44,14 @@ jobs:
           node-version: 22
       - working-directory: astroeph-node
         run: npm install && npm run build && npm test
+      - if: runner.os == 'macOS'
+        name: The same for Apple chips
+        working-directory: astroeph-node
+        run: |
+          rustup target add aarch64-apple-darwin
+          tools/build.sh darwin-arm64
+          test "$(lipo -archs prebuilds/darwin-arm64/astroeph.node)" = arm64
+          codesign --verify prebuilds/darwin-arm64/astroeph.node
       # For Linux the job below makes the files of a release.
       - if: runner.os != 'Linux'
         uses: actions/upload-artifact@v5
