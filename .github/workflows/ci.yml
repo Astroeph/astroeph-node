@@ -1,0 +1,90 @@
+name: CI
+
+# The other AstroEph repositories are checked out beside this one. The secret
+# ASTROEPH_READ is only needed while one of them is private.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Every push: Linux. Started by hand: every system, for a release.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","ubuntu-24.04-arm","windows-latest","macos-latest","macos-15-intel"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: astroeph-node
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/astroeph
+          path: astroeph
+          token: ${{ secrets.ASTROEPH_READ || github.token }}
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/astroeph-c
+          path: astroeph-c
+          token: ${{ secrets.ASTROEPH_READ || github.token }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - working-directory: astroeph-node
+        run: npm install && npm run build && npm test
+      # For Linux the job below makes the files of a release.
+      - if: runner.os != 'Linux'
+        uses: actions/upload-artifact@v5
+        with:
+          name: prebuilds-${{ matrix.os }}
+          path: astroeph-node/prebuilds
+
+  # Built on an old system, so that it also runs on old servers (glibc 2.28:
+  # Debian 10, RHEL 8 and later).
+  linux:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            arch: x86_64
+            system: linux-x64
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            system: linux-arm64
+    runs-on: ${{ matrix.os }}
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: astroeph-node
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: astroeph-node
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/astroeph
+          path: astroeph
+          token: ${{ secrets.ASTROEPH_READ || github.token }}
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/astroeph-c
+          path: astroeph-c
+          token: ${{ secrets.ASTROEPH_READ || github.token }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: tools/build.sh native
+      - uses: actions/upload-artifact@v5
+        with:
+          name: prebuilds-${{ matrix.system }}
+          path: astroeph-node/prebuilds

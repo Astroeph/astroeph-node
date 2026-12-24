@@ -1,0 +1,28 @@
+{
+  "name": "astroeph-node",
+  "version": "0.1.0",
+  "description": "AstroEph ephemeris engine for Node.js, as native code: planets, houses, ayanamshas, eclipses.",
+  "author": "Laxman Adhikari",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://astroeph.com",
+  "repository": { "type": "git", "url": "git+https://github.com/Astroeph/astroeph-node.git" },
+  "bugs": "https://github.com/Astroeph/astroeph-node/issues",
+  "keywords": ["ephemeris", "astronomy", "astrology", "planets", "houses", "ayanamsha", "eclipse", "sunrise", "native"],
+  "type": "module",
+  "sideEffects": ["./dist/index.js"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "prebuilds", "README.md", "LICENSE", "COMMERCIAL.md", "NOTICE", "THIRD_PARTY_NOTICES.txt"],
+  "engines": { "node": ">=20.16" },
+  "scripts": {
+    "build": "bash tools/build.sh",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
+}
