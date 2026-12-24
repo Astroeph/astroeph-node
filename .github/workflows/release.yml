@@ -1,0 +1,52 @@
+name: Release
+
+# Started by release.sh together with the release of all AstroEph packages:
+# waits until release.yml of the repository astroeph has built and tested them
+# and made its GitHub release, then publishes the Node.js package from the files there.
+# Can be started again: what is already published is skipped.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. 0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Wait for the tested files
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          until gh release download "$VERSION" -R Astroeph/astroeph -p SHA256SUMS -p 'astroeph-node-*.tgz' -D files --clobber 2> /dev/null; do
+            state=$(gh run list -R Astroeph/astroeph -w release.yml -b "$VERSION" -L 1 --json conclusion --jq '.[0].conclusion' || true)
+            case $state in
+              failure | timed_out | startup_failure) echo "The release run of astroeph has failed: $state"; exit 1 ;;
+            esac
+            sleep 60
+          done
+          cd files
+          sha256sum --check --ignore-missing SHA256SUMS
+      # Node.js 24 has the npm that can log in to the registry through GitHub.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: |
+          if npm view "astroeph-node@$VERSION" version 2> /dev/null | grep -q .; then echo "$VERSION is already there"; exit; fi
+          npm publish "./files/astroeph-node-$VERSION.tgz" --access public
